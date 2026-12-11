@@ -1,0 +1,32 @@
+const connectDB = require("./config/db");
+const express = require("express");
+const dotenv = require("dotenv");
+const cors = require("cors");
+const cookieParser = require("cookie-parser");
+
+dotenv.config();
+
+const app = express();
+
+app.use(express.json());
+app.use(cookieParser());
+
+app.use(cors({
+    origin: process.env.CLIENT_URL,
+    credentials: true
+}));
+
+app.get("/", (req, res) => {
+    res.status(200).json({
+        success: true,
+        message: "Project Assignment Tracker API Running"
+    });
+});
+
+const PORT = process.env.PORT || 5000;
+
+connectDB();
+
+app.listen(PORT, () => {
+    console.log(`Server running on port ${PORT}`);
+});
