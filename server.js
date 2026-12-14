@@ -5,6 +5,7 @@ const cors = require("cors");
 const cookieParser = require("cookie-parser");
 const authRoutes = require("./routes/authRoutes");
 const projectRoutes = require("./routes/projectRoutes");
+const assignmentRoutes = require("./routes/assignmentRoutes");
 
 dotenv.config();
 
@@ -19,6 +20,7 @@ app.use(cors({
 }));
 app.use("/api/auth", authRoutes); 
 app.use("/api/projects", projectRoutes);
+app.use("/api/assignments", assignmentRoutes);
 
 app.get("/", (req, res) => {
     res.status(200).json({
