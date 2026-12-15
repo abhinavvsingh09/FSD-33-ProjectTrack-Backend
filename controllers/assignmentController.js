@@ -2,11 +2,21 @@
 const Assignment = require("../models/Assignment");
 const Project = require("../models/Project");
 const User = require("../models/User");
+const mongoose = require("mongoose");
 
 // MANAGER: Assign developer to project
 exports.assignDeveloper = async (req, res) => {
     try {
-        const { projectId, developerId } = req.body;
+        const { projectId, developerId } = req.body || {};
+        if (
+    !mongoose.isValidObjectId(projectId) ||
+    !mongoose.isValidObjectId(developerId)
+) {
+    return res.status(400).json({
+        success: false,
+        message: "Invalid project or developer ID"
+    });
+}
 
         if (!projectId || !developerId) {
             return res.status(400).json({

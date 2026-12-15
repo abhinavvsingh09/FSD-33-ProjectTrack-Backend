@@ -1,10 +1,12 @@
 
+const mongoose = require("mongoose");
 const Project = require("../models/Project");
+const Assignment = require("../models/Assignment");
 
 // CREATE PROJECT
 exports.createProject = async (req, res) => {
     try {
-        const { name, description, startDate, endDate } = req.body;
+        const { name, description, startDate, endDate } = req.body || {};
 
         if (!name || !startDate || !endDate) {
             return res.status(400).json({
@@ -74,8 +76,16 @@ exports.getProjects = async (req, res) => {
 };
 
 // GET SINGLE PROJECT
+
 exports.getProject = async (req, res) => {
     try {
+        if (!mongoose.isValidObjectId(req.params.id)) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid project ID"
+            });
+        }
+
         const project = await Project.findOne({
             _id: req.params.id,
             createdBy: req.user.id
@@ -94,9 +104,9 @@ exports.getProject = async (req, res) => {
         });
 
     } catch (error) {
-        res.status(400).json({
+        res.status(500).json({
             success: false,
-            message: "Invalid project ID"
+            message: "Failed to retrieve project"
         });
     }
 };
@@ -104,7 +114,14 @@ exports.getProject = async (req, res) => {
 // UPDATE PROJECT
 exports.updateProject = async (req, res) => {
     try {
-        const { name, description, startDate, endDate } = req.body;
+        if (!mongoose.isValidObjectId(req.params.id)) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid project ID"
+            });
+        }
+
+        const { name, description, startDate, endDate } = req.body || {};
 
         const project = await Project.findOne({
             _id: req.params.id,
@@ -135,8 +152,38 @@ exports.updateProject = async (req, res) => {
             });
         }
 
+        // Find developers assigned to this project
+        const currentAssignments = await Assignment.find({
+            project: project._id
+        });
+
+        const developerIds = currentAssignments.map(
+            assignment => assignment.developer
+        );
+
+        // Find their other project assignments
+        const otherAssignments = await Assignment.find({
+            developer: { $in: developerIds },
+            project: { $ne: project._id }
+        }).populate("project");
+
+        // Check for overlapping dates
+        const hasOverlap = otherAssignments.some(({ project }) =>
+            project &&
+            project.startDate <= newEnd &&
+            project.endDate >= newStart
+        );
+
+        if (hasOverlap) {
+            return res.status(400).json({
+                success: false,
+                message: "Updated dates conflict with an existing developer assignment"
+            });
+        }
+
         if (name !== undefined) project.name = name;
         if (description !== undefined) project.description = description;
+
         project.startDate = newStart;
         project.endDate = newEnd;
 
@@ -149,9 +196,11 @@ exports.updateProject = async (req, res) => {
         });
 
     } catch (error) {
-        res.status(400).json({
+        res.status(error.name === "ValidationError" ? 400 : 500).json({
             success: false,
-            message: error.message
+            message: error.name === "ValidationError"
+                ? error.message
+                : "Failed to update project"
         });
     }
 };
@@ -159,6 +208,13 @@ exports.updateProject = async (req, res) => {
 // DELETE PROJECT
 exports.deleteProject = async (req, res) => {
     try {
+        if (!mongoose.isValidObjectId(req.params.id)) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid project ID"
+            });
+        }
+
         const project = await Project.findOneAndDelete({
             _id: req.params.id,
             createdBy: req.user.id
@@ -171,16 +227,19 @@ exports.deleteProject = async (req, res) => {
             });
         }
 
+        await Assignment.deleteMany({
+            project: project._id
+        });
+
         res.status(200).json({
             success: true,
-            message: "Project deleted successfully"
+            message: "Project and associated assignments deleted successfully"
         });
 
     } catch (error) {
-        res.status(400).json({
+        res.status(500).json({
             success: false,
-            message: "Invalid project ID"
+            message: "Failed to delete project"
         });
     }
 };
-
