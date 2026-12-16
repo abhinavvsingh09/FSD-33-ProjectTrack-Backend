@@ -2,15 +2,30 @@
 const User = require("../models/User");
 const bcrypt = require("bcryptjs");
 
+const crypto = require("crypto");
+
 // REGISTER USER
 exports.register = async (req, res) => {
     try {
-        const { name, email, password } = req.body;
+        const {
+            name,
+            email,
+            password,
+            role = "DEVELOPER",
+            managerInviteCode
+        } = req.body || {};
 
-        if (!name || !email || !password) {
+        if (
+            typeof name !== "string" ||
+            typeof email !== "string" ||
+            typeof password !== "string" ||
+            !name.trim() ||
+            !email.trim() ||
+            !password
+        ) {
             return res.status(400).json({
                 success: false,
-                message: "All fields are required"
+                message: "Name, email and password are required"
             });
         }
 
@@ -21,8 +36,43 @@ exports.register = async (req, res) => {
             });
         }
 
+        if (!["MANAGER", "DEVELOPER"].includes(role)) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid account role"
+            });
+        }
+
+        if (role === "MANAGER") {
+            const expectedCode = process.env.MANAGER_INVITE_CODE;
+
+            if (!expectedCode || typeof managerInviteCode !== "string") {
+                return res.status(403).json({
+                    success: false,
+                    message: "Valid manager invitation code required"
+                });
+            }
+
+            const provided = crypto.createHash("sha256")
+                .update(managerInviteCode)
+                .digest();
+
+            const expected = crypto.createHash("sha256")
+                .update(expectedCode)
+                .digest();
+
+            if (!crypto.timingSafeEqual(provided, expected)) {
+                return res.status(403).json({
+                    success: false,
+                    message: "Invalid manager invitation code"
+                });
+            }
+        }
+
+        const normalizedEmail = email.toLowerCase().trim();
+
         const existingUser = await User.findOne({
-            email: email.toLowerCase().trim()
+            email: normalizedEmail
         });
 
         if (existingUser) {
@@ -35,13 +85,13 @@ exports.register = async (req, res) => {
         const hashedPassword = await bcrypt.hash(password, 12);
 
         const user = await User.create({
-            name,
-            email,
+            name: name.trim(),
+            email: normalizedEmail,
             password: hashedPassword,
-            role: "DEVELOPER"
+            role
         });
 
-        res.status(201).json({
+        return res.status(201).json({
             success: true,
             message: "Registration successful",
             user: {
@@ -53,9 +103,16 @@ exports.register = async (req, res) => {
         });
 
     } catch (error) {
-        res.status(500).json({
+        if (error.code === 11000) {
+            return res.status(409).json({
+                success: false,
+                message: "Email already registered"
+            });
+        }
+
+        return res.status(500).json({
             success: false,
-            message: error.message
+            message: "Registration failed"
         });
     }
 };
