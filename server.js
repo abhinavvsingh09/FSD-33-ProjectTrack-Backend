@@ -24,7 +24,7 @@ app.use("/api/projects", projectRoutes);
 app.use("/api/assignments", assignmentRoutes);
 app.use("/api/users", userRoutes);
 
-app.get("/", (req, res) => {
+app.get("/api", (req, res) => {
     res.status(200).json({
         success: true,
         message: "Project Assignment Tracker API Running"
